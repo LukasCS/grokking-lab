@@ -120,7 +120,8 @@ training checkpoints of the main run (70 MB) are not included; `analyze_main.py`
 the main run is trained again.
 
 On a GPU add `--device cuda` to `run_one.py` and `run_grid.py`; `run_grid.py --preset laptop` runs the larger
-sweep (2 primes, 6 weight decays, 6 training shares, 5 seeds, 2 operations, 50,000-step cap).
+sweep (addition and subtraction, weight decay 0 / 0.1 / 0.3 / 1 / 3, training share 20-50%, 3 seeds: 120 runs,
+30,000-step cap). Its run time on a GPU has not been measured.
 
 ## Limits and honest notes
 
@@ -137,7 +138,8 @@ sweep (2 primes, 6 weight decays, 6 training shares, 5 seeds, 2 operations, 50,0
 
 ## Not run yet
 
-* `run_grid.py --preset laptop` (larger sweep with 5 seeds, p = 97 and 113, 50,000-step cap) on a GPU.
+* `run_grid.py --preset laptop` (120-run sweep, 30,000-step cap) on a GPU.
+* Any run with `--device cuda`: the GPU code path was written but has not been run (no GPU on the build machine).
 * Weight decay 0.1 and a 20% training share (cut from the CPU grid).
 * Weight decay 0 and 0.3 for longer than 12,000 steps (does it ever jump without weight decay?).
 * More seeds for the main run, the MLP baseline and the subtraction run.

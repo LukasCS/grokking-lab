@@ -16,9 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 PRESETS = {
     # what was run for the README
     "cpu": dict(p=[97], wd=[0.0, 0.3, 1.0], frac=[0.3, 0.5], seed=[0, 1], steps=12000, op=["add"]),
-    # larger version for a GPU laptop: more seeds, more fractions, longer cap, three operations
-    "laptop": dict(p=[97, 113], wd=[0.0, 0.03, 0.1, 0.3, 1.0, 3.0], frac=[0.15, 0.2, 0.3, 0.4, 0.5, 0.7],
-                   seed=[0, 1, 2, 3, 4], steps=50000, op=["add", "sub"]),
+    # larger version for a GPU laptop: 2 operations x 5 weight decays x 4 training shares x 3 seeds = 120 runs
+    "laptop": dict(p=[97], wd=[0.0, 0.1, 0.3, 1.0, 3.0], frac=[0.2, 0.3, 0.4, 0.5], seed=[0, 1, 2],
+                   steps=30000, op=["add", "sub"]),
 }
 
 
