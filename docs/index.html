@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grokking, measured: a small transformer learns modular addition</title>
+<style>
+body { font: 16px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; color: #1f1f1f; background: #fff; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.7rem; margin-bottom: .2rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
+.sub { color: #6b6b6b; margin-top: 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 1rem 0; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #e6e6e6; vertical-align: top; }
+figure { margin: 1rem 0; } img { max-width: 100%; height: auto; }
+@media (prefers-color-scheme: dark) { body { background: #191919; color: #efefef; } .sub { color: #9c9c9c; }
+ th, td { border-color: #333; } img { background: #fff; border-radius: 4px; } }
+</style></head><body>
+<h1>Grokking, measured</h1>
+<p class="sub">When does a small transformer stop memorizing and start computing, and what does it compute? Every number on this page is generated from the saved runs by <code>tools/make_report.py</code>.</p>
+<h2>The setup</h2>
+<p>The task is (a + b) mod 97. There are 97 x 97 = 9,409 possible pairs. A random 2,823 of them (30%) are used for training and the other 6,586 are held out. The model is a one-layer transformer with 4 attention heads, width 128 and an MLP of 512 neurons, trained with full-batch AdamW (learning rate 0.001, weight decay 1.0). The input is three tokens: a, b and &quot;=&quot;. The model answers at the &quot;=&quot; position.</p>
+<h2>1. The jump</h2>
+<p>The model gets 99% of the training pairs right by step 150. On the held-out pairs it stays near chance for thousands of steps, and its held-out loss climbs far above the loss of random guessing (4.57). Then held-out accuracy goes from 21% at step 6,000 to 97% at step 8,000, and reaches 99% at step 8,250. Nothing in the training data or the learning rate changes at that point.</p>
+<figure><img src="figures/1-main-run.png" alt=""></figure>
+<p>A plain two-layer MLP on one-hot inputs, trained on the same split with the same optimizer, also memorizes at once and also generalizes later, at step 18,000 (one seed each). So the delayed jump is not special to attention.</p>
+<p>The same transformer setup on (a - b) mod 97 did not generalize within 20,000 steps: held-out accuracy ended at 1.1%. Why subtraction is slower here was not tested; one candidate is that subtraction has no swapped-pair shortcut (see section 5).</p>
+<figure><img src="figures/2-baseline.png" alt=""></figure>
+<h2>2. When does it happen?</h2>
+<p>The grid crosses weight decay 0, 0.3, 1 with training shares 30%, 50%, two seeds each, at most 12,000 steps per run. Weight decay 0, 30% of pairs: 0 of 2 seeds reached 99% held-out accuracy (steps: none, none; mean final held-out accuracy 2.3%). Weight decay 0, 50% of pairs: 0 of 2 seeds reached 99% held-out accuracy (steps: none, none; mean final held-out accuracy 53.2%). Weight decay 0.3, 30% of pairs: 0 of 2 seeds reached 99% held-out accuracy (steps: none, none; mean final held-out accuracy 5.4%). Weight decay 0.3, 50% of pairs: 2 of 2 seeds reached 99% held-out accuracy (steps: 1,900, 2,100; mean final held-out accuracy 99.9%). Weight decay 1, 30% of pairs: 2 of 2 seeds reached 99% held-out accuracy (steps: 8,300, 8,300; mean final held-out accuracy 99.8%). Weight decay 1, 50% of pairs: 2 of 2 seeds reached 99% held-out accuracy (steps: 600, 700; mean final held-out accuracy 100.0%).</p>
+<p>Reading the grid: more weight decay and more training data both make the jump come sooner, and with no weight decay it did not come at all in this budget. With half of the pairs and no weight decay, held-out accuracy reached about 51-55% by step 2,000 and then stayed flat to step 12,000 while the weight norm kept growing; with weight decay 0.3 on 30% of the pairs it was still creeping up (3.8% at step 2,000, 7.8% at step 12,000 for seed 0), so a longer run might still jump. Weight decay 1 with 30% of the pairs (the main run&#x27;s setting) jumped at step 8,300 for both seeds, matching the main run (8,250, logged every 50 steps instead of 100). This agrees with the explanation that weight decay slowly removes the memorized solution, but two seeds per cell is a small sample.</p>
+<figure><img src="figures/3-ablation-grid.png" alt=""></figure>
+<h2>3. What the model computes</h2>
+<p>Each of the 128 embedding columns is a function of the input number a, so it can be split exactly into a constant plus 48 frequency parts (cos and sin of 2πka/97). In the trained model, 98.1% of the embedding energy sits in just 3 frequencies: k = 1, 10, 45.</p>
+<figure><img src="figures/4-fourier.png" alt=""></figure>
+<p>Three tests check that these frequencies are what the model actually uses, each with a random control:</p>
+<ul><li>Keep only the key frequencies in the embedding: held-out accuracy stays at 100.0%. Keeping the same number of random other frequencies drops it to chance.</li><li>Remove the key frequencies: held-out accuracy falls to 1.0% (chance is 1.0%). Removing the same number of random frequencies changes nothing.</li><li>The model&#x27;s output scores for all 9,409 pairs and 97 possible answers are fitted by the formula Σ α_k cos(2πk(a + b − c)/97) over the key frequencies alone with R² = 98.5%. The same formula with random frequencies explains almost nothing.</li></ul>
+<p>The formula is the point. cos(2πk(a + b − c)/97) is largest exactly when c = (a + b) mod 97, so a model whose scores follow this formula computes the sum with sine and cosine waves of the inputs. This is the algorithm Nanda et al. (2023) describe, measured here again with random-frequency controls. Every one of the 512 MLP neurons has its strongest frequency among the key frequencies, and most neurons respond almost entirely to a single one (table below).</p>
+<h2>4. Progress you cannot see in the accuracy</h2>
+<p>The same tests, run on checkpoints every 250 steps with the final model&#x27;s key frequencies, show the structure forming long before held-out accuracy moves. From step 1,000 to step 7,000 the share of embedding energy in the key frequencies rises steadily (13% to 39%), and the training loss with those frequencies removed keeps climbing (2.39 to 9.27): the model depends on them more and more, even for pairs it has memorized. Before the jump, the held-out loss with only the key frequencies kept is lower than the full model&#x27;s, so the other parts of the embedding are what hurt held-out answers. This matches the explanation in Nanda et al. (2023) that weight decay slowly removes the memorized solution; the measurements here agree with it but do not prove that weight decay is the cause.</p>
+<figure><img src="figures/5-progress.png" alt=""></figure>
+<h2>5. What the mistakes look like</h2>
+<p>Before the jump, a held-out pair is far more likely to be right if its swapped twin (b, a) was in the training set: at step 1,000 it is 17.1% against 0.2%. This suggests the model picks up that a + b = b + a well before it learns addition (an inference from the accuracy split, not a separate test).</p>
+<figure><img src="figures/6-mirror.png" alt=""></figure>
+<p>When the model is about half right (step 7,000), its wrong answers are not spread evenly. They pile up at a few fixed distances d from the true answer (d = 9, 19, 78 and 88, that is ±9 and ±19). In the final model&#x27;s formula, answer c + d gets the score Σ α_k cos(2πkd/97), which is close to the top score when that cosine is close to 1 for the key frequencies. Averaged over all wrong answers at that checkpoint, the cosine is 0.59 (it would be 0 if wrong answers were spread evenly). So the mistakes are answers the key frequencies cannot yet tell apart from the right one.</p>
+<figure><img src="figures/7-error-offsets.png" alt=""></figure>
+<h2>All measured numbers</h2>
+<table>
+<tr><th>Measurement</th><th>Result</th></tr>
+<tr><td>Main run: step where train accuracy first reached 99%</td><td>150</td></tr>
+<tr><td>Main run: step where held-out accuracy first reached 99%</td><td>8,250</td></tr>
+<tr><td>Main run: final held-out accuracy (6,586 pairs never trained on)</td><td>100.0%</td></tr>
+<tr><td>MLP baseline: step where held-out accuracy first reached 99%</td><td>18,000</td></tr>
+<tr><td>MLP baseline: best held-out accuracy in 20,000 steps</td><td>99.6%</td></tr>
+<tr><td>Key frequencies found in the embedding</td><td>1, 10, 45 (3 of 48)</td></tr>
+<tr><td>Share of embedding energy in those frequencies</td><td>98.1%</td></tr>
+<tr><td>Held-out accuracy, embedding keeps only the key frequencies</td><td>100.0%</td></tr>
+<tr><td>Held-out accuracy, embedding keeps 3 random other frequencies instead (mean of 5)</td><td>1.0%</td></tr>
+<tr><td>Held-out accuracy, key frequencies removed from the embedding</td><td>1.0%</td></tr>
+<tr><td>Held-out accuracy, same number of random frequencies removed (mean of 5)</td><td>100.0%</td></tr>
+<tr><td>Logit variance explained by sum of cos(2πk(a+b-c)/97) over key k</td><td>98.5%</td></tr>
+<tr><td>Same formula with random frequencies (mean of 5)</td><td>0.0%</td></tr>
+<tr><td>MLP neurons (of 512 active) whose activation is over 80% one frequency</td><td>382</td></tr>
+<tr><td>Same setup on (a - b) mod 97, 20,000 steps: held-out accuracy reached 99%?</td><td>no (final 1.1%)</td></tr>
+<tr><td>Step 7,000 (held-out accuracy 49.4%): wrong answers landing on the 4 most common offsets</td><td>1,848 of 3,335 (offsets 88, 9, 19, 78)</td></tr>
+<tr><td>Same checkpoint: mean of cos(2πkd/97) over error offsets d and key k (0 = unrelated to the key frequencies, 1 = always confusable)</td><td>0.59</td></tr>
+</table>
+<p>Progress before the jump (main run checkpoints; key frequencies are the final model&#x27;s):</p>
+<table>
+<tr><th>step</th><th>held-out acc</th><th>share of embedding energy in key freqs</th><th>held-out loss, full / keys only</th><th>train loss with keys removed</th><th>held-out acc, swapped pair trained / not</th></tr>
+<tr><td>0</td><td>1.0%</td><td>6.5%</td><td>4.59 / 4.59</td><td>4.59</td><td>0.9% / 1.0%</td></tr>
+<tr><td>1,000</td><td>5.2%</td><td>13.0%</td><td>24.36 / 13.35</td><td>2.39</td><td>17.1% / 0.2%</td></tr>
+<tr><td>3,000</td><td>9.1%</td><td>19.0%</td><td>20.77 / 12.64</td><td>4.77</td><td>29.0% / 0.6%</td></tr>
+<tr><td>5,000</td><td>14.3%</td><td>25.3%</td><td>15.57 / 10.04</td><td>6.77</td><td>42.5% / 2.3%</td></tr>
+<tr><td>7,000</td><td>49.4%</td><td>39.4%</td><td>4.29 / 2.94</td><td>9.27</td><td>89.1% / 32.5%</td></tr>
+<tr><td>8,000</td><td>97.1%</td><td>55.9%</td><td>0.10 / 0.26</td><td>13.99</td><td>100.0% / 95.8%</td></tr>
+<tr><td>9,000</td><td>100.0%</td><td>74.8%</td><td>0.00 / 0.01</td><td>34.57</td><td>100.0% / 100.0%</td></tr>
+<tr><td>20,000</td><td>100.0%</td><td>98.1%</td><td>0.00 / 0.00</td><td>52.25</td><td>100.0% / 100.0%</td></tr>
+</table>
+<p>Ablation grid (median step to 99% held-out accuracy; &quot;none&quot; = not every seed got there within the cap):</p>
+<table>
+<tr><th>weight decay \ train share</th><th>30%</th><th>50%</th></tr>
+<tr><td>0</td><td>none (0/2; mean held-out acc 2.3%)</td><td>none (0/2; mean held-out acc 53.2%)</td></tr>
+<tr><td>0.3</td><td>none (0/2; mean held-out acc 5.4%)</td><td>2,000 (2/2)</td></tr>
+<tr><td>1</td><td>8,300 (2/2)</td><td>650 (2/2)</td></tr>
+</table>
+<h2>Limits</h2>
+<p>This reproduces and extends published work (Power et al. 2022; Nanda et al. 2023); it is not a new discovery. One prime, one model size, 2 seeds per grid cell and a 12,000-step cap, because it ran on a CPU. The larger sweep is scripted for a GPU and listed as not run yet in the README.</p>
+</body></html>
