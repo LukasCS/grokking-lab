@@ -104,7 +104,7 @@ split exactly into a constant plus 48 frequencies (patterns `cos(2πka/97)` and 
 python -m pip install -r requirements.txt
 python check.py                                   # 10-15 seconds on the build machine; only a tiny smoke training
 
-# the full set of runs behind the README (4-core CPU, measured here: about 3 hours,
+# the full set of runs behind the README (4-core CPU: here all of it ran side by side in about 1.5 hours,
 # mostly the weight-decay-0 grid runs, which never stop early)
 python tools/run_one.py --out runs/main --steps 20000 --checkpoint-every 250
 python tools/run_one.py --out runs/mlp_wd1 --model mlp --steps 20000
