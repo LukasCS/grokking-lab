@@ -29,7 +29,7 @@ def frequency_energy(W: torch.Tensor) -> torch.Tensor:
     """W: (p, D), one row per residue. Returns (n_freq,) energy per non-constant frequency (sum of squares)."""
     p = W.shape[0]
     B, _ = fourier_basis(p)
-    C = B @ W.detach().double()  # (p, D) coefficients
+    C = B @ W.detach().cpu().double()  # (p, D) coefficients; on CPU so GPU runs work too
     nonconst = C[1:] ** 2
     return nonconst.view(-1, 2, W.shape[1]).sum(dim=(1, 2))  # pairs (cos k, sin k)
 
@@ -69,7 +69,7 @@ def logit_formula_r2(logits: torch.Tensor, p: int, freqs: list[int]) -> float:
     logits: (p*p, p) for all pairs in the order of data.all_pairs. Each row is centred first (softmax
     ignores a per-row constant). Fits one alpha per frequency by least squares; returns R^2.
     """
-    L = logits.detach().double()
+    L = logits.detach().cpu().double()
     L = L - L.mean(dim=1, keepdim=True)
     a = torch.arange(p).repeat_interleave(p).double()
     b = torch.arange(p).repeat(p).double()
