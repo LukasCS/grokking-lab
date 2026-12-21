@@ -136,10 +136,16 @@ sweep (addition and subtraction, weight decay 0 / 0.1 / 0.3 / 1 / 3, training sh
 * The main run, the MLP baseline and the subtraction run are one seed each.
 * One prime (97) and one model size. Whether the findings hold for other sizes is in the "Not run yet" list.
 
+## Run on a GPU (2026-12-21)
+
+Windows 11, NVIDIA RTX 5090 Laptop GPU, PyTorch 2.7.1 with CUDA 12.8:
+`python tools/run_one.py --out runs/gpu_test --device cuda --steps 2000 --frac 0.5` memorized the training
+pairs at step 150 and reached 99% held-out accuracy at step 600 (the CPU grid: 600 and 700 for the two seeds),
+in 21.5 seconds. `python check.py`: 9 of 9 on the same computer.
+
 ## Not run yet
 
 * `run_grid.py --preset laptop` (120-run sweep, 30,000-step cap) on a GPU.
-* Any run with `--device cuda`: the GPU code path was written but has not been run (no GPU on the build machine).
 * Weight decay 0.1 and a 20% training share (cut from the CPU grid).
 * Weight decay 0 and 0.3 for longer than 12,000 steps (does it ever jump without weight decay?).
 * More seeds for the main run, the MLP baseline and the subtraction run.

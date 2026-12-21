@@ -46,7 +46,7 @@ def grid_text(S: dict) -> str:
 def write_page(S: dict, block: str, path) -> None:
     m, mech = S["main"], S["mechanism"]
     keys = ", ".join(str(k) for k in mech["key_frequencies"])
-    body = (path.parent.parent / "docs" / "writeup.md").read_text()
+    body = (path.parent.parent / "docs" / "writeup.md").read_text(encoding="utf-8")
     # the write-up text uses {placeholders} for measured numbers, filled from summary.json
     fills = {
         "grok_step": f"{m['grok_step']:,}" if m["grok_step"] else "never",
@@ -98,4 +98,4 @@ figure {{ margin: 1rem 0; }} img {{ max-width: 100%; height: auto; }}
 {chr(10).join(parts)}
 </body></html>
 """
-    path.write_text(page)
+    path.write_text(page, encoding="utf-8", newline="\n")

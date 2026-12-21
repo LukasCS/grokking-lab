@@ -56,7 +56,7 @@ def main():
           f"{mech['logit_formula_r2_keys']:.4f}")
 
     from make_report import results_block
-    readme = (ROOT / "README.md").read_text()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     block = readme.split("<!-- results:start -->\n")[1].split("\n<!-- results:end -->")[0]
     check("README results block matches results/summary.json", block == results_block(S))
     figs = sorted((ROOT / "docs" / "figures").glob("*.png"))

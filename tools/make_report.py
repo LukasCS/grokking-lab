@@ -266,9 +266,9 @@ def main():
     fig_offsets(mech, rows, fig_dir / "7-error-offsets.png")
 
     block = results_block(summary)
-    readme = (ROOT / "README.md").read_text()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     readme = re.sub(r"<!-- results:start -->.*<!-- results:end -->", "<!-- results:start -->\n" + block + "\n<!-- results:end -->", readme, flags=re.S)
-    (ROOT / "README.md").write_text(readme)
+    (ROOT / "README.md").write_text(readme, encoding="utf-8", newline="\n")
     from tools_html import write_page  # noqa: E402  (tools/tools_html.py)
     write_page(summary, block, ROOT / "docs" / "index.html")
     print("wrote results/summary.json, results/grid.csv, docs/figures/*.png, README results block, docs/index.html")
