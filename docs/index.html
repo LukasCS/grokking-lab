@@ -10,6 +10,7 @@ th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #e6e6
 figure { margin: 1rem 0; } img { max-width: 100%; height: auto; }
 @media (prefers-color-scheme: dark) { body { background: #191919; color: #efefef; } .sub { color: #9c9c9c; }
  th, td { border-color: #333; } img { background: #fff; border-radius: 4px; } }
+@media (max-width: 640px) { table { display: block; overflow-x: auto; } }
 </style></head><body>
 <h1>Grokking, measured</h1>
 <p class="sub">When does a small transformer stop memorizing and start computing, and what does it compute? Every number on this page is generated from the saved runs by <code>tools/make_report.py</code>.</p>
